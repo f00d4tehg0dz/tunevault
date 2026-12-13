@@ -1,8 +1,25 @@
-# tunevault
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="tunevault logo" width="128" height="128">
+</p>
 
-Download your music from Spotify, YouTube and YouTube Music: playlists, liked
-songs, saved albums and listening history. Use it from the command line or
-from a web dashboard.
+<h1 align="center">tunevault</h1>
+
+<p align="center">
+  <b>Spotify, YouTube and YouTube Music downloader for your whole library.</b><br>
+  Playlists, liked songs, saved albums and listening history as tagged MP3, M4A, Opus or FLAC files.
+</p>
+
+<p align="center">
+  <a href="https://github.com/f00d4tehg0dz/tunevault/actions/workflows/ci.yml"><img src="https://github.com/f00d4tehg0dz/tunevault/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/f00d4tehg0dz/tunevault/releases"><img src="https://img.shields.io/github/v/release/f00d4tehg0dz/tunevault?sort=semver" alt="Latest release"></a>
+  <a href="https://github.com/f00d4tehg0dz/tunevault/pkgs/container/tunevault"><img src="https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
+
+tunevault downloads your music from Spotify, YouTube and YouTube Music:
+playlists, liked songs, saved albums and listening history. Use it from the
+command line, from a web dashboard, or in Docker.
 
 Every song comes from YouTube Music. Spotify tracks are matched to the same
 song on YouTube Music by title, artist and length, and music videos from plain
@@ -16,6 +33,20 @@ folder layouts like `Artist/Album (Year)/01 - Title`, and clean up a music
 folder you already have.
 
 **New here? Follow the [setup guide](docs/setup.md).**
+
+## Features
+
+- **Spotify:** playlists, albums, artists, Liked Songs, followed playlists and saved albums
+- **YouTube Music:** playlists, liked songs, library songs and albums, listening history
+- **YouTube:** playlists, liked videos, Watch Later and watch history (music only by default)
+- **Google Takeout:** your full YouTube watch history from a Takeout export
+- **Good matches:** each song is matched on YouTube Music by title, artist and length
+- **Clean files:** MP3, M4A, Opus or FLAC with tags, cover art and `.m3u8` playlists
+- **MusicBrainz (optional):** album artist, original year, track numbers, genre and Cover Art Archive covers
+- **Naming presets:** flat, `Artist/Album/01 Title`, Plex style, or your own template
+- **Organize:** rename and retag a music folder you already have
+- **Incremental sync:** re-running only downloads what's new
+- **Web dashboard and Docker image** for running it on a home server
 
 ## Install
 
@@ -62,6 +93,26 @@ Running the same thing again only downloads what's new. tunevault keeps a small
 database in `<music folder>/.tunevault/` and also spots existing
 `Artist - Title.mp3` files, so a folder from spotDL or another tool won't be
 downloaded twice.
+
+## Docker
+
+The image includes ffmpeg and Deno. Music goes to `/music`; settings, cookies
+and tokens go to `/config`.
+
+```powershell
+docker run -d --name tunevault -p 127.0.0.1:8800:8800 -v ${PWD}/music:/music -v ${PWD}/config:/config ghcr.io/f00d4tehg0dz/tunevault:latest
+```
+
+Then open <http://localhost:8800>, or use [docker-compose.yml](docker-compose.yml)
+with `docker compose up -d`. CLI commands work too:
+
+```powershell
+docker run --rm -v ${PWD}/music:/music -v ${PWD}/config:/config ghcr.io/f00d4tehg0dz/tunevault get https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n
+```
+
+Upload your cookies.txt from the dashboard's Settings tab, or put it in
+`config/tunevault/cookies.txt` and set `cookies_file` in
+`config/tunevault/config.toml`.
 
 ## Web dashboard
 
@@ -176,9 +227,70 @@ uv pip install -e ".[dev]"
 .venv\Scripts\ruff check .
 ```
 
+CI runs the tests on Windows and Linux, builds the package and builds and
+smoke tests the Docker image on every push and pull request.
+
+### Releases
+
+The version lives in `tunevault/__init__.py` and follows semantic versioning.
+To release, open Actions, pick **Release**, click **Run workflow** and choose
+`patch`, `minor` or `major` (or type a version). The workflow bumps the
+version, commits, tags `vX.Y.Z`, and publishes:
+
+- a GitHub release with notes and the wheel and sdist attached
+- a Docker image at `ghcr.io/f00d4tehg0dz/tunevault` tagged `X.Y.Z`, `X.Y` and `latest` (amd64 and arm64)
+- a PyPI upload, once the `PUBLISH_TO_PYPI` repository variable is `true` and
+  PyPI trusted publishing is set up for this repo
+
+Pushing a `vX.Y.Z` tag by hand does the same, minus the bump.
+
 The code lives in `tunevault/`: `sources/` reads each service, `matching.py`
 picks the YouTube Music version of a song, `download.py` runs yt-dlp and writes
 tags, `engine.py` ties it together and `web/` is the dashboard.
+
+## FAQ
+
+### How do I download a Spotify playlist as MP3?
+
+Install tunevault and run `tunevault get <playlist link>`. Each song is found
+on YouTube Music and saved as a tagged MP3 with cover art. Add `-f flac`,
+`-f m4a` or `-f opus` for other formats.
+
+### How do I download my Spotify Liked Songs?
+
+Export a cookies.txt from a browser signed in to open.spotify.com (the
+[setup guide](docs/setup.md#cookies) shows how), then run
+`tunevault get spotify:liked --cookies cookies.txt`. You don't need a Spotify
+developer app.
+
+### How do I download my YouTube Music library or liked songs?
+
+With a cookies.txt from a browser signed in to youtube.com, run
+`tunevault get ytm:liked ytm:playlists ytm:songs ytm:albums`.
+
+### Can it download my YouTube or YouTube Music history?
+
+Yes. `ytm:history` reads recent YouTube Music listening history and
+`yt:history` reads YouTube watch history, keeping only music unless you pass
+`--all-videos`. For your full history, import a Google Takeout
+`watch-history.json` with `takeout:PATH`.
+
+### Does it download the music video or the song?
+
+The song. Spotify tracks are matched to the official YouTube Music audio, and
+music videos from YouTube are swapped for the album version when one exists.
+
+### Is it a spotDL alternative?
+
+Yes. It covers what spotDL does for Spotify, adds YouTube and YouTube Music
+libraries and history, keeps working with Spotify's 2026 API limits by using
+your browser session, and recognises existing `Artist - Title.mp3` files so it
+won't download them again.
+
+### Can I run it on a server or NAS?
+
+Yes. Use the Docker image and open the dashboard in a browser. See
+[Docker](#docker).
 
 ## Notes
 

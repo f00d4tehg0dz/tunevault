@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7c5cff"/><path d="M12 22.5a3.5 3.5 0 1 1-2-3.16V9l12-2.5v12a3.5 3.5 0 1 1-2-3.16V10.2l-8 1.66z" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="tunevault logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="1" stop-color="#4f3bd9"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#d9d2ff" stop-opacity=".95"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- vault door -->
+  <circle cx="128" cy="128" r="80" fill="none" stroke="url(#ring)" stroke-width="12"/>
+  <g fill="#ffffff" opacity=".85"><circle cx="232.0" cy="128.0" r="7"/><circle cx="201.5" cy="201.5" r="7"/><circle cx="128.0" cy="232.0" r="7"/><circle cx="54.5" cy="201.5" r="7"/><circle cx="24.0" cy="128.0" r="7"/><circle cx="54.5" cy="54.5" r="7"/><circle cx="128.0" cy="24.0" r="7"/><circle cx="201.5" cy="54.5" r="7"/></g>
+  <circle cx="128" cy="128" r="64" fill="#2b1f80" opacity=".35"/>
+  <!-- note -->
+  <g transform="translate(128 130) scale(4.2) translate(-13.5 -16.5)"><path d="M12 22.5a3.5 3.5 0 1 1-2-3.16V9l12-2.5v12a3.5 3.5 0 1 1-2-3.16V10.2l-8 1.66z" fill="#ffffff"/></g>
+</svg>

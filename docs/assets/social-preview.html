@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- Source for social-preview.png (1280x640). Render with any headless browser. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; }
+  body {
+    font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    background: radial-gradient(circle at 15% 20%, #2a2160 0, #121019 55%);
+    color: #fff; display: flex; align-items: center; gap: 64px; padding: 0 96px; box-sizing: border-box;
+  }
+  img { width: 260px; height: 260px; flex: none; filter: drop-shadow(0 20px 40px rgba(124, 92, 255, .45)); }
+  h1 { font-size: 104px; margin: 0 0 12px; letter-spacing: -2px; font-weight: 800; }
+  p { font-size: 34px; line-height: 1.3; margin: 0 0 28px; color: #cfc8ff; max-width: 760px; }
+  .tags { display: flex; gap: 14px; flex-wrap: wrap; }
+  .tags span { font-size: 24px; padding: 8px 18px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); }
+  .sp { color: #1ed760; } .yt { color: #ff4e45; } .ytm { color: #ff7a59; }
+</style>
+</head>
+<body>
+  <img src="logo.svg" alt="">
+  <div>
+    <h1>tunevault</h1>
+    <p>Download your Spotify, YouTube and YouTube Music playlists, likes and history as tagged audio files.</p>
+    <div class="tags">
+      <span class="sp">Spotify</span><span class="yt">YouTube</span><span class="ytm">YouTube Music</span>
+      <span>MusicBrainz tags</span><span>Web dashboard</span><span>Docker</span>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# docker compose up -d, then open http://localhost:8800
+services:
+  tunevault:
+    image: ghcr.io/f00d4tehg0dz/tunevault:latest
+    build: .
+    container_name: tunevault
+    ports:
+      - "127.0.0.1:8800:8800"
+    volumes:
+      - ./music:/music
+      - ./config:/config
+    # To reach the dashboard from other devices, publish the port on all
+    # interfaces above ("8800:8800") and allow your machine's name or IP:
+    # command: ["web", "--host", "0.0.0.0", "--no-browser", "--allow-host", "192.168.1.20"]
+    restart: unless-stopped

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://f00d4tehg0dz.github.io/tunevault/sitemap.xml

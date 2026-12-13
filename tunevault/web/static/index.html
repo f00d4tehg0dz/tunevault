@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tunevault</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="favicon.svg" alt="" width="26" height="26"><span>tunevault</span></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="download" class="active">Download</button>
+    <button role="tab" data-tab="jobs">Jobs <span id="jobs-badge" class="badge" hidden></span></button>
+    <button role="tab" data-tab="library">Library</button>
+    <button role="tab" data-tab="settings">Settings</button>
+  </nav>
+  <div id="status-chips" class="chips"></div>
+</header>
+
+<main>
+  <!-- Download ------------------------------------------------------------>
+  <section id="tab-download" class="tab active">
+    <div class="grid two">
+      <div class="card">
+        <h2>Links</h2>
+        <p class="hint">Spotify, YouTube or YouTube Music links, one per line. Tracks, albums, playlists and artists all work.</p>
+        <textarea id="links" rows="6" spellcheck="false"
+          placeholder="https://open.spotify.com/playlist/...&#10;https://music.youtube.com/playlist?list=...&#10;https://www.youtube.com/watch?v=..."></textarea>
+        <label class="field">
+          <span>Google Takeout history file (optional)</span>
+          <input id="takeout" type="text" placeholder="C:\Users\you\Downloads\Takeout\YouTube and YouTube Music\history\watch-history.json">
+        </label>
+      </div>
+
+      <div class="card">
+        <h2>Your libraries</h2>
+        <p class="hint" id="library-hint">Sign in under Settings to read your own likes, playlists and history.</p>
+        <div class="sources">
+          <fieldset>
+            <legend><span class="dot spotify"></span>Spotify</legend>
+            <label><input type="checkbox" value="spotify:liked" data-needs="spotify"> Liked Songs</label>
+            <label><input type="checkbox" value="spotify:playlists" data-needs="spotify"> Playlists</label>
+            <label><input type="checkbox" value="spotify:albums" data-needs="spotify"> Saved albums</label>
+          </fieldset>
+          <fieldset>
+            <legend><span class="dot ytm"></span>YouTube Music</legend>
+            <label><input type="checkbox" value="ytm:liked" data-needs="youtube"> Liked songs</label>
+            <label><input type="checkbox" value="ytm:playlists" data-needs="youtube"> Playlists</label>
+            <label><input type="checkbox" value="ytm:songs" data-needs="youtube"> Library songs</label>
+            <label><input type="checkbox" value="ytm:albums" data-needs="youtube"> Library albums</label>
+            <label><input type="checkbox" value="ytm:history" data-needs="youtube"> Listening history</label>
+          </fieldset>
+          <fieldset>
+            <legend><span class="dot yt"></span>YouTube</legend>
+            <label><input type="checkbox" value="yt:liked" data-needs="youtube"> Liked videos</label>
+            <label><input type="checkbox" value="yt:watchlater" data-needs="youtube"> Watch later</label>
+            <label><input type="checkbox" value="yt:playlists" data-needs="youtube"> Playlists</label>
+            <label><input type="checkbox" value="yt:history" data-needs="youtube"> Watch history</label>
+          </fieldset>
+        </div>
+      </div>
+    </div>
+
+    <details class="card options">
+      <summary>Options for this run</summary>
+      <div class="grid four">
+        <label class="field"><span>Format</span>
+          <select id="opt-format"><option value="">Default</option><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option></select>
+        </label>
+        <label class="field"><span>Bitrate</span>
+          <select id="opt-bitrate"><option value="">Default</option><option>128k</option><option>192k</option><option>256k</option><option>320k</option></select>
+        </label>
+        <label class="field"><span>History entries to read</span>
+          <input id="opt-history" type="number" min="0" placeholder="Default">
+        </label>
+        <div class="field checks">
+          <label><input id="opt-folders" type="checkbox"> Folder per playlist</label>
+          <label><input id="opt-allvideos" type="checkbox"> Keep non-music videos from history</label>
+          <label><input id="opt-videoaudio" type="checkbox"> Use the video's own audio</label>
+        </div>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button id="btn-preview" class="secondary">Preview</button>
+      <button id="btn-dry" class="secondary">Dry run</button>
+      <button id="btn-download" class="primary">Download</button>
+      <span class="spacer"></span>
+      <button id="btn-sync" class="secondary" title="Run every target saved in Settings">Run saved sync</button>
+    </div>
+    <div id="download-msg" class="msg" hidden></div>
+    <div id="preview"></div>
+  </section>
+
+  <!-- Jobs ---------------------------------------------------------------->
+  <section id="tab-jobs" class="tab">
+    <div class="grid jobs-layout">
+      <div class="card">
+        <h2>Jobs</h2>
+        <ul id="job-list" class="job-list"><li class="empty">No jobs yet.</li></ul>
+      </div>
+      <div class="card" id="job-detail">
+        <p class="empty">Pick a job to see its progress.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Library ------------------------------------------------------------->
+  <section id="tab-library" class="tab">
+    <div class="card">
+      <div class="row">
+        <h2>Downloaded</h2>
+        <span class="spacer"></span>
+        <input id="lib-search" type="search" placeholder="Search title or artist">
+      </div>
+      <audio id="player" controls hidden></audio>
+      <table class="tracks">
+        <thead><tr><th></th><th>Artist</th><th>Title</th><th>File</th><th>Added</th></tr></thead>
+        <tbody id="lib-rows"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Not found or failed</h2>
+      <p class="hint">From the last run. Songs here had no good match on YouTube Music or failed to download.</p>
+      <table class="tracks">
+        <thead><tr><th>Status</th><th>Track</th><th>Reason</th></tr></thead>
+        <tbody id="failed-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Settings ------------------------------------------------------------>
+  <section id="tab-settings" class="tab">
+    <form id="settings-form" class="grid two">
+      <div class="card">
+        <h2>Files</h2>
+        <label class="field"><span>Save music to</span><input name="output_dir" type="text" required></label>
+        <label class="field"><span>File name</span><input name="filename" type="text" required>
+          <small>Fields: {artist} {title} {album} {track_number} {playlist} {year}</small></label>
+        <div class="grid two">
+          <label class="field"><span>Format</span>
+            <select name="format"><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option></select></label>
+          <label class="field"><span>Bitrate</span><input name="bitrate" type="text"></label>
+          <label class="field"><span>Parallel downloads</span><input name="threads" type="number" min="1" max="16"></label>
+          <label class="field"><span>History entries to read</span><input name="history_limit" type="number" min="0"></label>
+        </div>
+        <label class="check"><input name="playlist_folders" type="checkbox"> Put each playlist in its own folder</label>
+        <label class="check"><input name="write_m3u" type="checkbox"> Write an .m3u8 file for each playlist</label>
+        <label class="check"><input name="history_music_only" type="checkbox"> Only keep music from YouTube watch history</label>
+        <label class="check"><input name="prefer_ytmusic_audio" type="checkbox"> Swap YouTube music videos for the YouTube Music audio track</label>
+      </div>
+
+      <div class="card">
+        <h2>Sign-in</h2>
+        <div id="cookie-state" class="hint"></div>
+        <p class="hint">Export a cookies.txt from a browser that's signed in to youtube.com and open.spotify.com
+          (see the <a href="https://github.com/f00d4tehg0dz/tunevault/blob/main/docs/setup.md#cookies" target="_blank" rel="noopener">setup guide</a>).
+          Only the YouTube, Google and Spotify cookies are kept; the rest of the file is thrown away.</p>
+        <div class="row">
+          <input id="cookie-file" type="file" accept=".txt">
+          <button type="button" id="btn-cookie-upload" class="secondary">Upload</button>
+          <button type="button" id="btn-cookie-remove" class="danger">Remove</button>
+        </div>
+        <label class="field"><span>Or read YouTube cookies from a browser</span>
+          <input name="cookies_from_browser" type="text" placeholder="firefox"></label>
+
+        <h3>Spotify API (optional)</h3>
+        <p class="hint">Only needed if you'd rather not use the Spotify cookie. After saving, run
+          <code>tunevault auth spotify</code> once in a terminal.</p>
+        <label class="field"><span>Client ID</span><input name="spotify_client_id" type="text" autocomplete="off"></label>
+        <label class="field"><span>Client secret</span><input name="spotify_client_secret" type="password" autocomplete="off"></label>
+        <label class="field"><span>Redirect URI</span><input name="spotify_redirect_uri" type="text"></label>
+      </div>
+
+      <div class="card span-two">
+        <h2>Saved sync</h2>
+        <p class="hint">Targets for "Run saved sync" and <code>tunevault sync</code>, one per line.
+          Links or library names like <code>spotify:liked</code>, <code>ytm:playlists</code>, <code>yt:history</code>.</p>
+        <textarea name="sync" rows="6" spellcheck="false"></textarea>
+        <div class="actions">
+          <span id="settings-msg" class="msg inline" hidden></span>
+          <span class="spacer"></span>
+          <button type="submit" class="primary">Save settings</button>
+        </div>
+      </div>
+    </form>
+    <p class="hint center" id="config-path"></p>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -155,3 +155,4 @@ cookies/
 cookies*.txt
 *.cookies
 .venv/
+tunevault/tunevault.toml

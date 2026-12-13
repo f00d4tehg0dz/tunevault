@@ -1,61 +1,53 @@
-FROM python:3.14-slim-bookworm
+# tunevault: CLI and web dashboard with ffmpeg and Deno included.
+#
+#   docker run -p 8800:8800 -v ./music:/music -v ./config:/config ghcr.io/f00d4tehg0dz/tunevault
+#
+# Then open http://localhost:8800. Any CLI command works too:
+#   docker run --rm -v ./music:/music -v ./config:/config ghcr.io/f00d4tehg0dz/tunevault get <link>
 
-LABEL maintainer="Tzur Soffer"
+ARG PYTHON_VERSION=3.13
 
-# Allow customizing the user/group IDs
-# Default to 1000
-ARG UID=1000
-ARG GID=1000
+FROM python:${PYTHON_VERSION}-slim AS build
+WORKDIR /src
+RUN pip install --no-cache-dir build
+COPY pyproject.toml README.md LICENSE ./
+COPY tunevault ./tunevault
+RUN python -m build --wheel --outdir /dist
 
-# Prevent interactive prompts
-ENV DEBIAN_FRONTEND=noninteractive
+FROM denoland/deno:bin AS deno
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    ffmpeg \
-    openssl \
-    aria2 \
-    g++ \
-    git \
-    libffi-dev \
-    zlib1g-dev \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+FROM python:${PYTHON_VERSION}-slim
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="tunevault" \
+      org.opencontainers.image.description="Download Spotify, YouTube and YouTube Music playlists, likes and history as tagged audio files. CLI and web dashboard." \
+      org.opencontainers.image.source="https://github.com/f00d4tehg0dz/tunevault" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${VERSION}"
 
-# Install uv and update pip/wheel
-RUN pip install --no-cache-dir --upgrade pip uv wheel spotipy
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=deno /deno /usr/local/bin/deno
+COPY --from=build /dist/*.whl /tmp/
+RUN pip install --no-cache-dir /tmp/*.whl && rm /tmp/*.whl
 
-# Create spotdl user and group
-RUN groupadd -g $GID spotdl && \
-    useradd -m -u $UID -g $GID spotdl
-
-# Set workdir
-WORKDIR /app
-
-# Copy requirements files
-COPY . .
-
-# Install spotdl requirements
-RUN uv sync --no-dev
-
-# Fix permissions for the app dir
-RUN chown -R spotdl:spotdl /app
-
-# Pre-create the output directory so named volumes inherit writable ownership.
-RUN mkdir -p /music && chown spotdl:spotdl /music
-
-# Create a volume for the output directory
-VOLUME /music
-
-# Change Workdir to download location
+# Settings, cookies and the Spotify token live in /config; music goes to /music.
+ENV XDG_CONFIG_HOME=/config \
+    XDG_DATA_HOME=/config/data \
+    XDG_CACHE_HOME=/tmp/cache \
+    TUNEVAULT_OUTPUT_DIR=/music \
+    PYTHONUNBUFFERED=1
+RUN useradd --create-home --uid 1000 tunevault \
+ && mkdir -p /music /config \
+ && chown tunevault:tunevault /music /config
+USER tunevault
 WORKDIR /music
+VOLUME ["/music", "/config"]
+EXPOSE 8800
 
-# Switch to non-root user
-USER spotdl
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8800/api/status', timeout=4)" || exit 1
 
-# Download deno
-RUN uv run --project /app --no-dev --frozen --no-sync spotdl --download-deno
-
-# Entrypoint command
-ENTRYPOINT ["uv", "run", "--project", "/app", "--no-dev", "--frozen", "--no-sync", "spotdl"]
+ENTRYPOINT ["tunevault"]
+CMD ["web", "--host", "0.0.0.0", "--no-browser"]

@@ -79,6 +79,8 @@ class Collection:
     origin: Origin
     tracks: list[Track] = field(default_factory=list)
     url: str | None = None
+    # Only some of the playlist's songs (a retry run): add to its .m3u8, don't replace it.
+    partial: bool = False
 
 
 _PAREN = re.compile(r"[\(\[](?:official|lyrics?|audio|video|hd|hq|4k|visuali[sz]er|mv)[^\)\]]*[\)\]]",

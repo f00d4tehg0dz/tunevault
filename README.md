@@ -206,6 +206,7 @@ filename = "plex"                 # or flat, artist-album, artist-year-album, or
 format = "mp3"                    # mp3, m4a, opus or flac
 bitrate = "192k"
 threads = 4
+delay = 3                         # seconds between downloads, see "rate limited" below
 musicbrainz = true                # clean tags and covers from MusicBrainz
 embed_cover = true
 save_cover = false                # also write cover.jpg into album folders
@@ -287,6 +288,22 @@ libraries and history, keeps working with Spotify's 2026 API limits by using
 your browser session, and recognises existing `Artist - Title.mp3` files so it
 won't download them again.
 
+### YouTube says the session has been rate limited. What now?
+
+YouTube slows down signed-in sessions that download too fast, and then every
+request fails for up to an hour. tunevault waits `delay` seconds (3 by default)
+between downloads to avoid it. If it happens anyway, the whole run pauses
+(10 minutes, doubling each time), slows down, and carries on by itself. After
+4 pauses it stops and saves what's left for later instead of marking it all
+failed. Run `tunevault retry` when you're ready, or press **Retry now** on the
+dashboard's Library tab. For a big first sync, `--delay 6` or more and
+`-t 2` help.
+
+### What happens when a video is private or removed?
+
+tunevault tries the next best match on YouTube Music. Only when nothing else
+fits does the song count as failed, and it goes on the retry list.
+
 ### Can I run it on a server or NAS?
 
 Yes. Use the Docker image and open the dashboard in a browser. See
@@ -298,6 +315,8 @@ Yes. Use the Docker image and open the dashboard in a browser. See
   blocked for outside tools. Copy the songs into your own playlist.
 - Songs that weren't found or failed are listed in
   `<music folder>/.tunevault/failed.txt` and on the dashboard's Library tab.
+  The ones that failed stay on a retry list: `tunevault retry` downloads them,
+  `tunevault retry --list` shows them and `--clear` empties it.
 - Only download music you have the right to keep.
 
 This project replaces my old spotDL-based spotify-downloader.

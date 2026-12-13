@@ -53,6 +53,14 @@ class Settings:
 
     # Concurrency.
     threads: int = 4
+    # Seconds between the start of two YouTube downloads, shared by all threads.
+    # YouTube rate limits sessions that download too fast; 0 turns this off.
+    delay: float = 3.0
+    # When YouTube rate limits anyway: minutes to pause (doubles each time, up
+    # to an hour) and how many pauses to sit out before saving the rest for
+    # `tunevault retry`.
+    rate_limit_pause: float = 10.0
+    rate_limit_pauses: int = 4
 
     # Sign-in. One Netscape cookies.txt exported while signed in to youtube.com
     # (and optionally open.spotify.com) drives every private source.
@@ -142,6 +150,8 @@ def validate(settings: Settings) -> None:
         raise ValueError(f"format must be one of {', '.join(AUDIO_FORMATS)}")
     if settings.threads < 1:
         raise ValueError("threads must be at least 1")
+    if settings.delay < 0 or settings.rate_limit_pause < 0 or settings.rate_limit_pauses < 0:
+        raise ValueError("delay, rate_limit_pause and rate_limit_pauses can't be negative")
     from tunevault.download import check_template
 
     check_template(settings.filename)
@@ -167,6 +177,9 @@ musicbrainz = false     # clean tags and covers from MusicBrainz (about 1 song a
 format = "mp3"                      # mp3, m4a, opus or flac
 bitrate = "192k"
 threads = 4
+delay = 3               # seconds between downloads; YouTube rate limits fast sessions
+rate_limit_pause = 10   # minutes to pause if it happens anyway (doubles each time)
+rate_limit_pauses = 4   # pauses before the rest is saved for `tunevault retry`
 
 # Netscape-format cookies exported from a browser that is signed in to
 # youtube.com (and open.spotify.com for Spotify Liked Songs / private playlists).

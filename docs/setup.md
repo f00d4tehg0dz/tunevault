@@ -235,6 +235,12 @@ argument `sync`. Only new songs are downloaded on each run.
 fresh cookies, and make sure Deno or Node is installed. Updating yt-dlp often
 helps too: `uv tool upgrade tunevault`.
 
+**"The current session has been rate-limited by YouTube"**: you downloaded
+too much too fast. tunevault pauses and carries on by itself, and whatever is
+left after a few pauses goes on the retry list. Run `tunevault retry` an hour
+or so later. For big libraries, slow down: `tunevault sync --delay 6 -t 2`, or
+set `delay = 6` in the config (Settings on the dashboard).
+
 **A Spotify playlist hangs or says it's unavailable**: playlists made by
 Spotify itself (their links contain `37i9dQZF`, like "Today's Top Hits") are
 often blocked for outside tools. Copy the songs into a playlist of your own.

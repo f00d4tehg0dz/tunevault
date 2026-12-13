@@ -42,7 +42,7 @@ def _settings(args) -> tuple[Settings, Path | None]:
         value = getattr(args, name, None)
         if value is not None:
             setattr(settings, name, Path(value).expanduser().resolve())
-    for name in ("format", "threads", "cookies_from_browser", "bitrate"):
+    for name in ("format", "threads", "cookies_from_browser", "bitrate", "delay"):
         value = getattr(args, name, None)
         if value is not None:
             setattr(settings, name, value)
@@ -71,6 +71,9 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("-f", "--format", choices=cfg.AUDIO_FORMATS)
     p.add_argument("-b", "--bitrate", help="e.g. 192k, 320k")
     p.add_argument("-t", "--threads", type=int)
+    p.add_argument("--delay", type=float, metavar="SECONDS",
+                   help="seconds between YouTube downloads (default 3). YouTube rate limits "
+                        "sessions that go too fast; raise this for big libraries")
     p.add_argument("--cookies", dest="cookies_file", help="Netscape cookies.txt")
     p.add_argument("--cookies-from-browser", dest="cookies_from_browser",
                    help="read YouTube cookies from a browser, e.g. firefox")
@@ -122,6 +125,14 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("sync", help="download everything listed under `sync` in the config")
     s.add_argument("-n", "--dry-run", action="store_true")
     _add_common(s)
+
+    r = sub.add_parser(
+        "retry", help="try again the songs that failed or were put off by a rate limit",
+        description="Earlier runs keep a list of songs that failed or were left over when "
+                    "YouTube rate limited the session. This downloads them again.")
+    r.add_argument("--list", action="store_true", help="show the list, download nothing")
+    r.add_argument("--clear", action="store_true", help="empty the list")
+    _add_common(r)
 
     a = sub.add_parser("auth", help="sign in to the official Spotify API (optional)")
     a.add_argument("service", choices=["spotify"])
@@ -195,7 +206,8 @@ def cmd_get(args, targets: list[str] | None = None) -> int:
     engine = Engine(settings)
     dry = getattr(args, "dry_run", False)
     icons = {"downloaded": "[green]+[/]", "exists": "[dim]=[/]", "planned": "[cyan]>[/]",
-             "no-match": "[yellow]?[/]", "failed": "[red]![/]", "cancelled": "[dim]-[/]"}
+             "no-match": "[yellow]?[/]", "failed": "[red]![/]", "cancelled": "[dim]-[/]",
+             "deferred": "[yellow]~[/]"}
     console.print(f"Saving to [bold]{settings.output_dir}[/]" + ("  (dry run)" if dry else ""))
     with Progress(TextColumn("{task.description}"), BarColumn(), MofNCompleteColumn(),
                   console=console, transient=True) as progress:
@@ -214,9 +226,16 @@ def cmd_get(args, targets: list[str] | None = None) -> int:
                 progress.console.print(f"  {icons[o.status]} {o.track.display}{extra}")
             progress.advance(task)
 
+        def on_notice(msg):
+            progress.console.print(f"[yellow]{msg}[/]")
+
         try:
             report = engine.run(targets, dry_run=dry, on_collection=on_collection,
-                                on_outcome=on_outcome)
+                                on_outcome=on_outcome, on_notice=on_notice)
+        except KeyboardInterrupt:
+            console.print("\n[yellow]Stopped.[/] Run the same command again to pick up where "
+                          "it left off, or `tunevault retry` for the songs that failed.")
+            return 130
         finally:
             engine.close()
 
@@ -226,7 +245,11 @@ def cmd_get(args, targets: list[str] | None = None) -> int:
     if dry:
         parts.append(f"{report.count('planned')} would download")
     parts += [f"{report.count('no-match')} not found", f"{report.count('failed')} failed"]
+    if report.count("deferred"):
+        parts.append(f"{report.count('deferred')} put off by the rate limit")
     console.print("\n" + ", ".join(parts))
+    if not dry and (report.count("failed") or report.count("deferred")):
+        console.print("Run [bold]tunevault retry[/] later to try those again.")
     if report.count("no-match") or report.count("failed"):
         console.print(f"[dim]Details: {settings.output_dir / '.tunevault' / 'failed.txt'}[/]")
     return 1 if report.errors or report.count("failed") else 0
@@ -240,6 +263,36 @@ def cmd_sync(args) -> int:
                       "(run `tunevault init` for an example).")
         return 2
     return cmd_get(args, settings.sync)
+
+
+def cmd_retry(args) -> int:
+    from tunevault.library import Library
+
+    settings, _ = _settings(args)
+    if args.list or args.clear:
+        lib = Library(settings.output_dir, settings.archive_path)
+        try:
+            items = lib.retry_items()
+            if args.clear:
+                lib.clear_retry_list()
+                console.print(f"Cleared {len(items)} song(s) from the retry list.")
+                return 0
+            if not items:
+                console.print("The retry list is empty.")
+                return 0
+            table = Table(title=f"Waiting for retry ({len(items)})", title_justify="left")
+            table.add_column("Song")
+            table.add_column("Playlist", style="dim")
+            table.add_column("Tries", justify="right", style="dim")
+            table.add_column("Last error", style="dim", overflow="fold")
+            for track, playlist, info in items:
+                table.add_row(track.display, playlist or "", str(info["tries"]),
+                              (info["detail"] or info["status"])[:120])
+            console.print(table)
+        finally:
+            lib.close()
+        return 0
+    return cmd_get(args, ["retry"])
 
 
 def cmd_auth(args) -> int:
@@ -374,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     handlers = {"get": cmd_get, "list": cmd_list, "sync": cmd_sync, "auth": cmd_auth,
                 "doctor": cmd_doctor, "init": cmd_init, "web": cmd_web,
-                "organize": cmd_organize}
+                "organize": cmd_organize, "retry": cmd_retry}
     try:
         return handlers[args.command](args)
     except KeyboardInterrupt:

@@ -123,15 +123,17 @@ class JobRunner:
                              "artist": o.track.artist, "detail": o.detail,
                              "path": str(o.path) if o.path else None})
 
+        def on_notice(msg: str):
+            self._emit(job, {"type": "notice", "message": msg})
+
         try:
             report = engine.run(job.targets, dry_run=job.dry_run, on_collection=on_collection,
-                                on_outcome=on_outcome, cancel=job.cancel)
+                                on_outcome=on_outcome, cancel=job.cancel, on_notice=on_notice)
             job.errors.extend(report.errors)
             for err in report.errors:
                 self._emit(job, {"type": "error", "message": err})
         finally:
             engine.close()
-
 
     def _organize(self, job: Job, settings: Settings) -> None:
         from tunevault.organize import organize
@@ -182,13 +184,16 @@ def apply_overrides(base: Settings, overrides: dict) -> Settings:
         s.musicbrainz = bool(overrides["musicbrainz"])
     if overrides.get("save_cover"):
         s.save_cover = True
+    if overrides.get("delay") not in (None, ""):
+        s.delay = float(overrides["delay"])
     cfg.validate(s)
     return s
 
 
 EDITABLE = {
     "output_dir": Path, "filename": str, "playlist_folders": bool, "write_m3u": bool,
-    "format": str, "bitrate": str, "threads": int, "cookies_file": Path,
+    "format": str, "bitrate": str, "threads": int, "delay": float, "rate_limit_pause": float,
+    "rate_limit_pauses": int, "cookies_file": Path,
     "cookies_from_browser": str, "history_limit": int, "history_music_only": bool,
     "prefer_ytmusic_audio": bool, "embed_cover": bool, "save_cover": bool, "musicbrainz": bool,
     "sync": list, "spotify_client_id": str,
@@ -219,6 +224,7 @@ def status_json(state: AppState) -> dict:
         "cookies": None,
         "spotify_api": bool(s.spotify_client_id),
         "archived": 0,
+        "retry": 0,
     }
     if s.cookies_file:
         try:
@@ -235,6 +241,7 @@ def status_json(state: AppState) -> dict:
         lib = Library(s.output_dir, s.archive_path)
         try:
             info["archived"] = lib.count()
+            info["retry"] = lib.retry_count()
         finally:
             lib.close()
     return info
@@ -286,6 +293,8 @@ def create_app(settings: Settings, config_path: Path, allowed_hosts: set[str] | 
                     value = Path(str(value)).expanduser()
                 elif kind is int:
                     value = int(value)
+                elif kind is float:
+                    value = float(value)
                 elif kind is bool:
                     value = bool(value)
                 elif kind is list:
@@ -492,6 +501,32 @@ def create_app(settings: Settings, config_path: Path, allowed_hosts: set[str] | 
         if not match or not Path(match[0]["path"]).is_file():
             raise HTTPException(404, "file not found")
         return FileResponse(match[0]["path"])
+
+    @app.get("/api/retry")
+    def retry_list():
+        from tunevault.library import Library
+
+        s = state.settings
+        if not s.archive_path.exists():
+            return []
+        lib = Library(s.output_dir, s.archive_path)
+        try:
+            items = lib.retry_items()
+        finally:
+            lib.close()
+        return [{"track": t.display, "playlist": playlist, **info} for t, playlist, info in items]
+
+    @app.delete("/api/retry")
+    def retry_clear():
+        from tunevault.library import Library
+
+        s = state.settings
+        lib = Library(s.output_dir, s.archive_path)
+        try:
+            lib.clear_retry_list()
+        finally:
+            lib.close()
+        return {"ok": True}
 
     @app.get("/api/failed")
     def failed():

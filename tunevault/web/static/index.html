@@ -79,6 +79,9 @@
         <label class="field"><span>File naming</span>
           <select id="opt-naming" class="naming-select" data-default="Default"></select>
         </label>
+        <label class="field"><span>Seconds between downloads</span>
+          <input id="opt-delay" type="number" min="0" step="0.5" placeholder="Default">
+        </label>
         <div class="field checks">
           <label><input id="opt-musicbrainz" type="checkbox"> Clean tags from MusicBrainz</label>
           <label><input id="opt-savecover" type="checkbox"> Save cover.jpg too</label>
@@ -125,6 +128,20 @@
       <table class="tracks">
         <thead><tr><th></th><th>Artist</th><th>Title</th><th>File</th><th>Added</th></tr></thead>
         <tbody id="lib-rows"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="row">
+        <h2>Waiting for retry</h2>
+        <span class="spacer"></span>
+        <button id="btn-retry" class="small">Retry now</button>
+        <button id="btn-retry-clear" class="small">Clear list</button>
+      </div>
+      <p class="hint">Songs that failed or were put off when YouTube rate limited the session. They stay here until they download.</p>
+      <p class="msg" id="retry-msg"></p>
+      <table class="tracks">
+        <thead><tr><th>Track</th><th>Playlist</th><th>Tries</th><th>Last error</th></tr></thead>
+        <tbody id="retry-rows"></tbody>
       </table>
     </div>
     <div class="card">
@@ -193,6 +210,9 @@
             <select name="format"><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option></select></label>
           <label class="field"><span>Bitrate</span><input name="bitrate" type="text"></label>
           <label class="field"><span>Parallel downloads</span><input name="threads" type="number" min="1" max="16"></label>
+          <label class="field"><span>Seconds between downloads</span><input name="delay" type="number" min="0" step="0.5"></label>
+          <label class="field"><span>Pause on rate limit (minutes, doubles each time)</span><input name="rate_limit_pause" type="number" min="0" step="1"></label>
+          <label class="field"><span>Pauses before saving the rest for retry</span><input name="rate_limit_pauses" type="number" min="0" max="10"></label>
           <label class="field"><span>History entries to read</span><input name="history_limit" type="number" min="0"></label>
         </div>
         <label class="check"><input name="playlist_folders" type="checkbox"> Put each playlist in its own folder</label>

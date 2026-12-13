@@ -80,21 +80,29 @@ class Matcher:
     def __init__(self, ytmusic: YTMusicSource):
         self.ytmusic = ytmusic
 
-    def find(self, want: Track) -> Match | None:
+    def candidates(self, want: Track, thorough: bool = False) -> list[Match]:
+        """Every acceptable match, best first. Songs are searched first; videos
+        only when no song is a confident match, or always when thorough."""
         artist = want.artists[0] if want.artists else ""
         query = f"{artist} {base_title(want.title)}".strip()
-        best: Match | None = None
+        found: dict[str, Match] = {}
         for search in (self.ytmusic.search_songs, self.ytmusic.search_videos):
             try:
-                candidates = search(query)
+                results = search(query)
             except Exception:
                 continue
-            for cand in candidates:
+            for cand in results:
+                if not cand.video_id:
+                    continue
                 m = Match(cand, score(want, cand))
-                if best is None or m.score > best.score:
-                    best = m
-            if best and best.score >= ACCEPT + 10:
+                if cand.video_id not in found or m.score > found[cand.video_id].score:
+                    found[cand.video_id] = m
+            best = max((m.score for m in found.values()), default=0)
+            if not thorough and best >= ACCEPT + 10:
                 break  # a confident song match; no need to look at videos
-        if best and best.score >= ACCEPT:
-            return best
-        return None
+        ranked = sorted(found.values(), key=lambda m: m.score, reverse=True)
+        return [m for m in ranked if m.score >= ACCEPT]
+
+    def find(self, want: Track) -> Match | None:
+        ranked = self.candidates(want)
+        return ranked[0] if ranked else None

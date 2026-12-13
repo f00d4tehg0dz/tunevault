@@ -11,8 +11,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlparse
 
-import yt_dlp
-
+from tunevault.download import open_ydl
 from tunevault.models import Collection, Origin, Track
 from tunevault.sources.ytmusic import YTMusicSource
 
@@ -45,7 +44,7 @@ class YouTubeSource:
         }
         if limit:
             params["playlistend"] = limit
-        with yt_dlp.YoutubeDL(params) as ydl:
+        with open_ydl(params) as ydl:
             return ydl.extract_info(url, download=False) or {}
 
     def resolve(self, target: str, history_limit: int, music_only: bool) -> list[Collection]:

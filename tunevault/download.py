@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import atexit
 import base64
+import os
 import re
 import shutil
 import string
+import tempfile
 import threading
 from pathlib import Path
 
@@ -131,6 +134,40 @@ def base_ydl_params(settings: Settings) -> dict:
     return params
 
 
+_cookie_copies = threading.local()
+_cookie_files: list[Path] = []
+
+
+def _private_cookiefile(src: str) -> str:
+    """yt-dlp writes its cookie file back when it closes. Several threads doing
+    that to one file at once corrupts it, so each thread gets its own copy and
+    the user's file is only ever read."""
+    copies = getattr(_cookie_copies, "files", None)
+    if copies is None:
+        copies = _cookie_copies.files = {}
+    if src not in copies:
+        fd, tmp = tempfile.mkstemp(prefix="tunevault-cookies-", suffix=".txt")
+        os.close(fd)
+        shutil.copyfile(src, tmp)
+        copies[src] = tmp
+        _cookie_files.append(Path(tmp))
+    return copies[src]
+
+
+@atexit.register
+def _remove_cookie_copies() -> None:
+    for f in _cookie_files:
+        f.unlink(missing_ok=True)
+
+
+def open_ydl(params: dict) -> yt_dlp.YoutubeDL:
+    """A YoutubeDL that never writes to the user's own cookies file."""
+    src = params.get("cookiefile")
+    if src and Path(src).is_file():
+        params = {**params, "cookiefile": _private_cookiefile(str(src))}
+    return yt_dlp.YoutubeDL(params)
+
+
 # ----------------------------------------------------------------------- covers
 class Covers:
     """Fetches cover art once per album and reuses it for every track on it.
@@ -221,7 +258,7 @@ class Downloader:
             ],
         }
         url = f"https://music.youtube.com/watch?v={track.video_id}"
-        with yt_dlp.YoutubeDL(params) as ydl:
+        with open_ydl(params) as ydl:
             ydl.download([url])
         if not target.exists():
             raise RuntimeError(f"yt-dlp finished but {target.name} is missing")

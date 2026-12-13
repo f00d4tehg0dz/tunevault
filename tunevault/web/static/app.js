@@ -98,6 +98,7 @@ function collectOverrides() {
   if ($("#opt-naming").value) o.naming = $("#opt-naming").value;
   if ($("#opt-musicbrainz").checked) o.musicbrainz = true;
   if ($("#opt-savecover").checked) o.save_cover = true;
+  if ($("#opt-delay").value !== "") o.delay = Number($("#opt-delay").value);
   return o;
 }
 
@@ -171,10 +172,10 @@ function renderCollection(col) {
 /* ---------------------------------------------------------------- jobs */
 let selectedJob = null;
 let eventSource = null;
-const ICONS = { downloaded: "+", exists: "=", planned: ">", "no-match": "?", failed: "!", cancelled: "-",
+const ICONS = { downloaded: "+", exists: "=", planned: ">", "no-match": "?", failed: "!", cancelled: "-", deferred: "~",
                 move: ">", ok: "=", conflict: "!", error: "!" };
 const LABELS = { downloaded: "downloaded", exists: "already had", planned: "would download",
-                 "no-match": "not found", failed: "failed", cancelled: "cancelled",
+                 "no-match": "not found", failed: "failed", cancelled: "cancelled", deferred: "saved for retry",
                  move: "renamed", ok: "already named right", conflict: "name clash", error: "error",
                  matched: "matched on MusicBrainz" };
 
@@ -272,6 +273,8 @@ async function showJob(id) {
           ev.note ? el("span", { class: "detail" }, ev.note) : null));
       }
       renderCounts();
+    } else if (ev.type === "notice") {
+      log.append(el("div", { class: "line notice" }, el("span", { class: "icon" }, "~"), ev.message));
     } else if (ev.type === "error") {
       log.append(el("div", { class: "line err" }, el("span", { class: "icon" }, "!"), ev.message));
     } else if (ev.type === "end") {
@@ -321,6 +324,14 @@ async function loadLibrary() {
       el("td", {}, play), el("td", {}, r.artist || ""), el("td", {}, r.title || ""),
       el("td", { class: "dim" }, r.name), el("td", { class: "dim" }, new Date(r.added_at * 1000).toLocaleDateString())));
   }
+  const retry = await api("/api/retry");
+  const rbody = $("#retry-rows");
+  rbody.replaceChildren();
+  $("#btn-retry").disabled = $("#btn-retry-clear").disabled = !retry.length;
+  if (!retry.length) rbody.append(el("tr", {}, el("td", { colspan: 4, class: "dim" }, "Nothing waiting.")));
+  retry.forEach(r => rbody.append(el("tr", {},
+    el("td", {}, r.track), el("td", { class: "dim" }, r.playlist || ""),
+    el("td", { class: "dim" }, String(r.tries)), el("td", { class: "dim" }, r.detail || LABELS[r.status] || r.status))));
   const failed = await api("/api/failed");
   const fbody = $("#failed-rows");
   fbody.replaceChildren();
@@ -328,6 +339,21 @@ async function loadLibrary() {
   failed.forEach(f => fbody.append(el("tr", {},
     el("td", {}, LABELS[f.status] || f.status), el("td", {}, f.track), el("td", { class: "dim" }, f.detail))));
 }
+
+$("#btn-retry").addEventListener("click", async () => {
+  try {
+    const job = await api("/api/jobs", { method: "POST", json: { targets: ["retry"], overrides: {} } });
+    selectedJob = job.id;
+    openTab("jobs");
+  } catch (e) {
+    showMsg($("#retry-msg"), e.message, "error");
+  }
+});
+$("#btn-retry-clear").addEventListener("click", async () => {
+  if (!confirm("Forget every song on the retry list?")) return;
+  await api("/api/retry", { method: "DELETE" });
+  loadLibrary();
+});
 
 /* -------------------------------------------------------------- naming */
 let presets = null;

@@ -173,6 +173,7 @@ table.tracks { width: 100%; border-collapse: collapse; font-size: 13px; }
 .st-planned .icon { color: var(--accent-2); }
 .st-no-match .icon { color: var(--warn); }
 .st-failed .icon, .log .err { color: var(--bad); }
+.st-deferred .icon, .log .notice { color: var(--warn); }
 #player { width: 100%; margin: 10px 0; }
 
 /* naming examples and organize */

@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from ytmusicapi import YTMusic
 
-from tunevault.cookies import cookie_header, has_youtube_login
+from tunevault.cookies import cookies_for, has_youtube_login
 from tunevault.models import Collection, Origin, Track
 
 USER_AGENT = (
@@ -36,6 +36,7 @@ class YTMusicSource:
         self._anon: YTMusic | None = None
         self._auth: YTMusic | None = None
         self._lock = threading.Lock()
+        self.warnings: list[str] = []
 
     # ----------------------------------------------------------------- clients
     @property
@@ -68,7 +69,7 @@ class YTMusicSource:
                     "origin": "https://music.youtube.com",
                     # Placeholder; ytmusicapi replaces it with a fresh hash per request.
                     "authorization": "SAPISIDHASH 0_0",
-                    "cookie": cookie_header(self.cookies_file, "youtube.com"),
+                    "cookie": _ytm_cookie(self.cookies_file),
                 }
                 self._auth = YTMusic(auth=headers)
             return self._auth
@@ -172,10 +173,14 @@ class YTMusicSource:
         out = []
         for pl in self.auth.get_library_playlists(limit=None):
             pid = pl.get("playlistId")
-            # Skip the auto-generated lists that duplicate other targets.
-            if not pid or pid in ("LM", "SE") or pid.startswith("RDTMAK"):
+            # Skip Liked (its own target), Episodes and auto-generated mixes ("RD..."),
+            # which are endless radio queues rather than real playlists.
+            if not pid or pid in ("LM", "SE") or pid.startswith("RD"):
                 continue
-            out.append(self.playlist(pid))
+            try:
+                out.append(self.playlist(pid))
+            except Exception as exc:
+                self.warnings.append(f"skipped playlist {pl.get('title') or pid}: {exc}")
         return out
 
     def _library_albums(self) -> list[Collection]:
@@ -214,6 +219,17 @@ class YTMusicSource:
         except Exception:
             return False
         return details.get("musicVideoType") in MUSIC_TYPES
+
+
+def _ytm_cookie(path: Path) -> str:
+    jar = cookies_for(path, "youtube.com")
+    # ytmusicapi signs requests with __Secure-3PAPISID. Some exports only carry
+    # SAPISID, which holds the same value, so fall back to it.
+    if "__Secure-3PAPISID" not in jar:
+        fallback = jar.get("SAPISID") or jar.get("__Secure-1PAPISID")
+        if fallback:
+            jar["__Secure-3PAPISID"] = fallback
+    return "; ".join(f"{k}={v}" for k, v in jar.items())
 
 
 def _thumb(thumbnails) -> str | None:

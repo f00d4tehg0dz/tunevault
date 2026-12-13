@@ -144,6 +144,9 @@ class Engine:
             except Exception as exc:
                 report.errors.append(f"{target}: {_short(exc)}")
                 continue
+            finally:
+                report.errors.extend(f"{target}: {w}" for w in self.ytmusic.warnings)
+                self.ytmusic.warnings.clear()
             report.collections.extend(cols)
 
         done: dict[str, Outcome] = {}  # same song in two playlists: fetch once

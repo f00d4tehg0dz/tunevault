@@ -6,6 +6,7 @@ config dir (e.g. %APPDATA%\\tunevault\\config.toml on Windows).
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -19,10 +20,16 @@ DATA_DIR = Path(user_data_dir(APP, appauthor=False))
 AUDIO_FORMATS = ("mp3", "m4a", "opus", "flac")
 
 
+def _default_output_dir() -> Path:
+    # TUNEVAULT_OUTPUT_DIR lets the Docker image default to its /music volume.
+    env = os.environ.get("TUNEVAULT_OUTPUT_DIR")
+    return Path(env).expanduser() if env else Path.home() / "Music" / "tunevault"
+
+
 @dataclass
 class Settings:
     # Where files go and how they are named.
-    output_dir: Path = Path.home() / "Music" / "tunevault"
+    output_dir: Path = field(default_factory=lambda: _default_output_dir())
     # A template or a preset: flat, artist-album, artist-year-album, plex.
     # "/" makes folders, e.g. "{album_artist}/{album}/{track} {title}".
     filename: str = "{artist} - {title}"

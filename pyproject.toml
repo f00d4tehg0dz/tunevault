@@ -1,17 +1,31 @@
 [project]
 name = "tunevault"
-version = "0.1.0"
-description = "Back up your Spotify, YouTube and YouTube Music playlists, likes and history as local audio files."
+dynamic = ["version"]
+description = "Download your Spotify, YouTube and YouTube Music playlists, liked songs and history as tagged MP3, M4A, Opus or FLAC files. CLI, web dashboard and Docker image."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-authors = [{ name = "f00d4tehg0dz" }]
-keywords = ["spotify", "youtube", "youtube-music", "downloader", "music", "yt-dlp"]
+authors = [{ name = "Adrian Chrysanthou" }]
+keywords = [
+    "spotify", "spotify-downloader", "youtube", "youtube-music", "ytmusic", "music-downloader",
+    "playlist-downloader", "mp3", "flac", "yt-dlp", "ytmusicapi", "musicbrainz", "music-tagger",
+    "spotdl-alternative", "self-hosted",
+]
 classifiers = [
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
     "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
 ]
 dependencies = [
     "yt-dlp[default]>=2026.10.21",
@@ -28,6 +42,12 @@ dependencies = [
     "python-multipart>=0.0.20",
 ]
 
+[project.urls]
+Homepage = "https://github.com/f00d4tehg0dz/tunevault"
+Documentation = "https://github.com/f00d4tehg0dz/tunevault/blob/main/docs/setup.md"
+Issues = "https://github.com/f00d4tehg0dz/tunevault/issues"
+Changelog = "https://github.com/f00d4tehg0dz/tunevault/releases"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8", "httpx>=0.27"]
 
@@ -37,6 +57,12 @@ tunevault = "tunevault.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "tunevault/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["tunevault", "tests", "docs", "README.md", "LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["tunevault"]

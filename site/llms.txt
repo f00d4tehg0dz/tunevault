@@ -1,0 +1,20 @@
+# tunevault
+
+> Open source downloader for Spotify, YouTube and YouTube Music. It reads playlists, liked songs, saved albums and listening history, finds each song on YouTube Music, and saves tagged MP3, M4A, Opus or FLAC files with cover art. CLI, web dashboard and Docker image. MIT licensed.
+
+## Docs
+
+- [README](https://github.com/f00d4tehg0dz/tunevault/blob/main/README.md): features, install, usage, naming presets, Docker, FAQ
+- [Setup guide](https://github.com/f00d4tehg0dz/tunevault/blob/main/docs/setup.md): step by step on Windows, cookies, Takeout, scheduled sync
+
+## Quick facts
+
+- Install: `uv tool install git+https://github.com/f00d4tehg0dz/tunevault`
+- Docker: `ghcr.io/f00d4tehg0dz/tunevault`
+- Download a Spotify playlist: `tunevault get <playlist link>`
+- Spotify Liked Songs: `tunevault get spotify:liked --cookies cookies.txt` (cookies from open.spotify.com)
+- YouTube Music library: `tunevault get ytm:liked ytm:playlists ytm:songs ytm:albums`
+- History: `ytm:history`, `yt:history`, or a Google Takeout `watch-history.json`
+- Web dashboard: `tunevault web` on http://127.0.0.1:8800
+- Tags and covers from MusicBrainz: `--musicbrainz`; folder layouts: `--naming plex`
+- Rename an existing music folder: `tunevault organize <folder> --apply`

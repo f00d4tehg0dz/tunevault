@@ -1,0 +1,157 @@
+# Cut a release.
+#
+# Easiest: Actions > Release > Run workflow, pick patch / minor / major (or type
+# a version). That bumps tunevault/__init__.py on main, commits, tags vX.Y.Z and
+# publishes. Pushing a vX.Y.Z tag yourself does the same, minus the bump.
+#
+# Each release gets: a GitHub release with notes and the wheel/sdist attached,
+# a Docker image at ghcr.io/<owner>/tunevault (X.Y.Z, X.Y and latest), and,
+# if the repository variable PUBLISH_TO_PYPI is "true", an upload to PyPI.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "patch, minor, major, or an exact version like 1.2.0"
+        required: true
+        default: patch
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Bump version and tag
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - id: bump
+        run: echo "version=$(python scripts/bump_version.py '${{ inputs.bump }}')" >> "$GITHUB_OUTPUT"
+      - name: Commit and tag
+        run: |
+          v="${{ steps.bump.outputs.version }}"
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git commit -am "Release v$v"
+          git tag -a "v$v" -m "v$v"
+          git push origin main "v$v"
+
+  build:
+    name: Build package
+    needs: tag
+    if: always() && (needs.tag.result == 'success' || needs.tag.result == 'skipped')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          if [ -n "${{ needs.tag.outputs.version }}" ]; then v="${{ needs.tag.outputs.version }}"; else v="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ steps.v.outputs.version }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check the tag matches the code
+        run: |
+          code=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('tunevault/__init__.py').read()).group(1))")
+          test "$code" = "${{ steps.v.outputs.version }}" || { echo "tag says ${{ steps.v.outputs.version }}, code says $code"; exit 1; }
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: twine check dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  github-release:
+    name: GitHub release
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          name: tunevault ${{ needs.build.outputs.version }}
+          generate_release_notes: true
+          files: dist/*
+
+  docker:
+    name: Docker image
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.build.outputs.version }}
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/tunevault
+          tags: |
+            type=semver,pattern={{version}},value=v${{ needs.build.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.build.outputs.version }}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ needs.build.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    if: always() && needs.build.result == 'success' && vars.PUBLISH_TO_PYPI == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

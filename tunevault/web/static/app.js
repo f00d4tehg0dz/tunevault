@@ -49,6 +49,7 @@ function openTab(name) {
   if (name === "library") loadLibrary();
   if (name === "jobs") loadJobs();
   if (name === "settings") loadSettings();
+  if (name === "organize") loadOrganize();
   history.replaceState(null, "", `#${name}`);
 }
 $$(".tabs button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.tab)));
@@ -94,6 +95,9 @@ function collectOverrides() {
   if ($("#opt-folders").checked) o.playlist_folders = true;
   if ($("#opt-allvideos").checked) o.all_videos = true;
   if ($("#opt-videoaudio").checked) o.keep_video_audio = true;
+  if ($("#opt-naming").value) o.naming = $("#opt-naming").value;
+  if ($("#opt-musicbrainz").checked) o.musicbrainz = true;
+  if ($("#opt-savecover").checked) o.save_cover = true;
   return o;
 }
 
@@ -167,11 +171,23 @@ function renderCollection(col) {
 /* ---------------------------------------------------------------- jobs */
 let selectedJob = null;
 let eventSource = null;
-const ICONS = { downloaded: "+", exists: "=", planned: ">", "no-match": "?", failed: "!", cancelled: "-" };
+const ICONS = { downloaded: "+", exists: "=", planned: ">", "no-match": "?", failed: "!", cancelled: "-",
+                move: ">", ok: "=", conflict: "!", error: "!" };
 const LABELS = { downloaded: "downloaded", exists: "already had", planned: "would download",
-                 "no-match": "not found", failed: "failed", cancelled: "cancelled" };
+                 "no-match": "not found", failed: "failed", cancelled: "cancelled",
+                 move: "renamed", ok: "already named right", conflict: "name clash", error: "error",
+                 matched: "matched on MusicBrainz" };
+
+function label(job, key) {
+  if (key === "move" && job.dry_run) return "to rename";
+  return LABELS[key] || key;
+}
 
 function jobTitle(job) {
+  if (job.kind === "organize") {
+    const folder = job.targets[0].split(/[\\/]/).filter(Boolean).pop();
+    return (job.dry_run ? "Organize preview: " : "Organize: ") + folder;
+  }
   const first = job.targets[0] || "";
   const more = job.targets.length > 1 ? ` +${job.targets.length - 1}` : "";
   return (job.dry_run ? "Dry run: " : "") + first + more;
@@ -184,7 +200,7 @@ async function loadJobs() {
   list.replaceChildren();
   if (!jobs.length) list.append(el("li", { class: "empty" }, "No jobs yet."));
   for (const job of jobs) {
-    const done = Object.entries(job.counts).map(([k, v]) => `${v} ${LABELS[k] || k}`).join(", ");
+    const done = Object.entries(job.counts).map(([k, v]) => `${v} ${label(job, k)}`).join(", ");
     list.append(el("li", {
       class: `job ${job.id === selectedJob ? "selected" : ""}`,
       onclick: () => { selectedJob = job.id; loadJobs(); showJob(job.id); },
@@ -223,13 +239,13 @@ async function showJob(id) {
 
   function renderCounts() {
     counts.replaceChildren(...Object.entries(tally).map(([k, v]) =>
-      el("div", {}, el("b", {}, v), LABELS[k] || k)));
+      el("div", {}, el("b", {}, v), label(job, k))));
   }
 
   function apply(ev) {
     if (ev.type === "collection") {
       colTotal = ev.total; colDone = 0;
-      log.append(el("div", { class: "col" }, `${ev.name} (${ev.total})`));
+      log.append(el("div", { class: "col" }, ev.total ? `${ev.name} (${ev.total})` : ev.name));
       progressLabel.textContent = ev.name;
     } else if (ev.type === "track") {
       tally[ev.status] = (tally[ev.status] || 0) + 1;
@@ -240,6 +256,20 @@ async function showJob(id) {
           el("span", { class: "icon" }, ICONS[ev.status] || "*"),
           el("span", {}, `${ev.artist} - ${ev.title}`),
           ev.detail && ev.status !== "planned" ? el("span", { class: "detail" }, ev.detail) : null));
+      }
+      renderCounts();
+    } else if (ev.type === "file") {
+      tally[ev.status] = (tally[ev.status] || 0) + 1;
+      if (ev.matched) tally.matched = (tally.matched || 0) + 1;
+      progressLabel.textContent = `${Object.values(tally).reduce((a, b) => a + b, 0) - (tally.matched || 0)} files checked`;
+      if (ev.status !== "ok" || ev.matched) {
+        log.append(el("div", { class: `line st-${ev.status}` },
+          el("span", { class: "icon" }, ICONS[ev.status] || "*"),
+          el("span", {}, ev.src),
+          ev.status !== "ok" ? el("span", { class: "arrow" }, "to") : null,
+          ev.status !== "ok" ? el("span", {}, ev.dest) : null,
+          ev.matched ? el("span", { class: "mb" }, "MusicBrainz") : null,
+          ev.note ? el("span", { class: "detail" }, ev.note) : null));
       }
       renderCounts();
     } else if (ev.type === "error") {
@@ -299,10 +329,76 @@ async function loadLibrary() {
     el("td", {}, LABELS[f.status] || f.status), el("td", {}, f.track), el("td", { class: "dim" }, f.detail))));
 }
 
+/* -------------------------------------------------------------- naming */
+let presets = null;
+
+async function loadPresets() {
+  if (presets) return presets;
+  presets = (await api("/api/naming")).presets;
+  for (const select of $$(".naming-select")) {
+    select.replaceChildren(el("option", { value: "" }, select.dataset.default));
+    for (const [name, tpl] of Object.entries(presets)) select.append(el("option", { value: name }, `${name}: ${tpl}`));
+    if (select.id === "org-naming") select.append(el("option", { value: "custom" }, "Custom template..."));
+  }
+  $("#naming-presets").replaceChildren(...Object.entries(presets).map(([n, t]) => el("option", { value: n }, t)));
+  return presets;
+}
+
+async function showExample(template, node) {
+  if (!template) { node.textContent = ""; return; }
+  const r = await api(`/api/naming?template=${encodeURIComponent(template)}`);
+  node.classList.toggle("error", !!r.error);
+  node.textContent = r.error || r.examples.join("\n");
+}
+
+/* ------------------------------------------------------------ organize */
+function orgTemplate() {
+  const v = $("#org-naming").value;
+  return v === "custom" ? $("#org-custom").value.trim() : v;
+}
+
+async function loadOrganize() {
+  await loadPresets();
+  if (!status) await loadStatus();
+  if (status && !$("#org-folder").value) $("#org-folder").placeholder = status.output_dir;
+  const s = await api("/api/settings");
+  $("#org-musicbrainz").checked ||= !!s.musicbrainz;
+  showExample(orgTemplate() || s.filename, $("#org-example"));
+}
+
+$("#org-naming").addEventListener("change", () => {
+  $("#org-custom-wrap").hidden = $("#org-naming").value !== "custom";
+  loadOrganize();
+});
+$("#org-custom").addEventListener("input", () => showExample(orgTemplate(), $("#org-example")));
+
+async function startOrganize(apply) {
+  const msg = $("#org-msg");
+  if (apply && !confirm("Rename and retag the files in this folder now? Run a preview first if you haven't.")) return;
+  try {
+    const job = await api("/api/organize", { method: "POST", json: {
+      folder: $("#org-folder").value.trim() || null,
+      naming: orgTemplate() || null,
+      musicbrainz: $("#org-musicbrainz").checked,
+      covers: $("#org-covers").checked,
+      save_cover: $("#org-savecover").checked,
+      apply,
+    } });
+    showMsg(msg, "");
+    selectedJob = job.id;
+    openTab("jobs");
+  } catch (e) {
+    showMsg(msg, e.message, "error");
+  }
+}
+$("#btn-org-preview").addEventListener("click", () => startOrganize(false));
+$("#btn-org-apply").addEventListener("click", () => startOrganize(true));
+
 /* ------------------------------------------------------------ settings */
 const form = $("#settings-form");
 
 async function loadSettings() {
+  await loadPresets();
   const s = await api("/api/settings");
   for (const input of form.elements) {
     if (!input.name || !(input.name in s)) continue;
@@ -319,7 +415,9 @@ async function loadSettings() {
   else if (c && c.browser) cs.textContent = `Reading YouTube cookies from ${c.browser}.`;
   else cs.textContent = "No cookies yet, so only public links work.";
   $("#config-path").textContent = status ? `Settings file: ${status.config_path}` : "";
+  showExample($("#set-filename").value, $("#set-example"));
 }
+$("#set-filename").addEventListener("input", () => showExample($("#set-filename").value.trim(), $("#set-example")));
 
 form.addEventListener("submit", async e => {
   e.preventDefault();
@@ -365,5 +463,6 @@ $("#btn-cookie-remove").addEventListener("click", async () => {
 
 /* ---------------------------------------------------------------- boot */
 loadStatus();
+loadPresets();
 setInterval(() => { if ($("#tab-jobs").classList.contains("active")) loadJobs(); }, 4000);
 openTab(location.hash.slice(1) || "download");

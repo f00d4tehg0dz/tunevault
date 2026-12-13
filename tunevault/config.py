@@ -23,6 +23,8 @@ AUDIO_FORMATS = ("mp3", "m4a", "opus", "flac")
 class Settings:
     # Where files go and how they are named.
     output_dir: Path = Path.home() / "Music" / "tunevault"
+    # A template or a preset: flat, artist-album, artist-year-album, plex.
+    # "/" makes folders, e.g. "{album_artist}/{album}/{track} {title}".
     filename: str = "{artist} - {title}"
     # Put each playlist in its own sub-folder instead of one flat folder.
     playlist_folders: bool = False
@@ -31,6 +33,16 @@ class Settings:
     # Audio.
     format: str = "mp3"
     bitrate: str = "192k"  # ignored for flac / when keeping the original stream
+
+    # Cover art: embed it in each file, and/or save it next to the music
+    # (cover.jpg in album folders, "Song.jpg" in a flat folder).
+    embed_cover: bool = True
+    save_cover: bool = False
+
+    # Look songs up on MusicBrainz for clean tags (album artist, release year,
+    # track numbers, genre, MusicBrainz IDs) and Cover Art Archive covers.
+    # Slower: MusicBrainz allows one lookup per second.
+    musicbrainz: bool = False
 
     # Concurrency.
     threads: int = 4
@@ -123,14 +135,28 @@ def validate(settings: Settings) -> None:
         raise ValueError(f"format must be one of {', '.join(AUDIO_FORMATS)}")
     if settings.threads < 1:
         raise ValueError("threads must be at least 1")
+    from tunevault.download import check_template
+
+    check_template(settings.filename)
 
 
 EXAMPLE = """\
 # tunevault configuration. Every key is optional.
 
 output_dir = "~/Music/tunevault"
-filename = "{artist} - {title}"     # also: {album}, {track_number}, {playlist}
+# File names. Either a preset or your own template; "/" makes folders.
+#   flat               {artist} - {title}
+#   artist-album       {album_artist}/{album}/{track} {title}
+#   artist-year-album  {album_artist}/{year} - {album}/{track} {title}
+#   plex               {album_artist}/{album} ({year})/{track} - {title}
+# Fields: {artist} {title} {album} {album_artist} {year} {track} {disc} {genre} {playlist}
+filename = "flat"
 playlist_folders = false
+
+# Cover art and tags
+embed_cover = true
+save_cover = false      # also write cover.jpg into each album folder
+musicbrainz = false     # clean tags and covers from MusicBrainz (about 1 song a second)
 format = "mp3"                      # mp3, m4a, opus or flac
 bitrate = "192k"
 threads = 4

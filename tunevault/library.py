@@ -80,6 +80,14 @@ class Library:
         if self._on_disk is not None:
             self._on_disk.setdefault(normalize(path.stem), path)
 
+    def move(self, old: Path, new: Path) -> None:
+        """Point archive rows at a file's new location after it was renamed."""
+        with self._lock:
+            self._db.execute("update downloads set path = ? where path in (?, ?)",
+                             (str(new), str(old), str(old.resolve())))
+            self._db.commit()
+        self._on_disk = None
+
     def rows(self, query: str = "", limit: int = 500) -> list[dict]:
         sql = "select key, video_id, path, title, artist, added_at from downloads"
         args: tuple = ()

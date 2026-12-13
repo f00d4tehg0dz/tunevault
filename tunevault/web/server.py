@@ -40,6 +40,8 @@ class Job:
     targets: list[str]
     dry_run: bool
     overrides: dict
+    kind: str = "download"  # download | organize
+    params: dict = field(default_factory=dict)
     status: str = "queued"  # queued | running | done | cancelled | error
     created: float = field(default_factory=time.time)
     finished: float | None = None
@@ -50,7 +52,7 @@ class Job:
 
     def summary(self) -> dict:
         return {
-            "id": self.id, "targets": self.targets, "dry_run": self.dry_run,
+            "id": self.id, "kind": self.kind, "targets": self.targets, "dry_run": self.dry_run,
             "overrides": self.overrides, "status": self.status, "created": self.created,
             "finished": self.finished, "counts": dict(self.counts), "errors": list(self.errors),
             "event_count": len(self.events),
@@ -66,8 +68,9 @@ class JobRunner:
         self._cond = threading.Condition()
         threading.Thread(target=self._worker, daemon=True, name="tunevault-jobs").start()
 
-    def submit(self, targets: list[str], dry_run: bool, overrides: dict) -> Job:
-        job = Job(next(self._ids), targets, dry_run, overrides)
+    def submit(self, targets: list[str], dry_run: bool, overrides: dict,
+               kind: str = "download", params: dict | None = None) -> Job:
+        job = Job(next(self._ids), targets, dry_run, overrides, kind, params or {})
         self.jobs[job.id] = job
         self._queue.put(job)
         return job
@@ -106,6 +109,8 @@ class JobRunner:
 
     def _run(self, job: Job) -> None:
         settings = apply_overrides(self.state.settings, job.overrides)
+        if job.kind == "organize":
+            return self._organize(job, settings)
         engine = Engine(settings)
 
         def on_collection(col):
@@ -126,6 +131,23 @@ class JobRunner:
                 self._emit(job, {"type": "error", "message": err})
         finally:
             engine.close()
+
+
+    def _organize(self, job: Job, settings: Settings) -> None:
+        from tunevault.organize import organize
+
+        root = Path(job.targets[0])
+        self._emit(job, {"type": "collection", "name": str(root), "total": 0, "origin": "local"})
+
+        def on_item(item):
+            job.counts[item.status] = job.counts.get(item.status, 0) + 1
+            if item.matched:
+                job.counts["matched"] = job.counts.get("matched", 0) + 1
+            self._emit(job, {"type": "file", **item.json(root)})
+
+        organize(settings, root, use_musicbrainz=settings.musicbrainz,
+                 covers=bool(job.params.get("covers")), apply=not job.dry_run,
+                 on_item=on_item, cancel=job.cancel)
 
 
 # ----------------------------------------------------------------------- state
@@ -154,6 +176,12 @@ def apply_overrides(base: Settings, overrides: dict) -> Settings:
         s.history_music_only = False
     if overrides.get("keep_video_audio"):
         s.prefer_ytmusic_audio = False
+    if overrides.get("naming"):
+        s.filename = str(overrides["naming"])
+    if overrides.get("musicbrainz") is not None:
+        s.musicbrainz = bool(overrides["musicbrainz"])
+    if overrides.get("save_cover"):
+        s.save_cover = True
     cfg.validate(s)
     return s
 
@@ -162,7 +190,8 @@ EDITABLE = {
     "output_dir": Path, "filename": str, "playlist_folders": bool, "write_m3u": bool,
     "format": str, "bitrate": str, "threads": int, "cookies_file": Path,
     "cookies_from_browser": str, "history_limit": int, "history_music_only": bool,
-    "prefer_ytmusic_audio": bool, "sync": list, "spotify_client_id": str,
+    "prefer_ytmusic_audio": bool, "embed_cover": bool, "save_cover": bool, "musicbrainz": bool,
+    "sync": list, "spotify_client_id": str,
     "spotify_client_secret": str, "spotify_redirect_uri": str,
 }
 
@@ -225,7 +254,11 @@ def create_app(settings: Settings, config_path: Path, allowed_hosts: set[str] | 
             return JSONResponse({"detail": "unexpected Host header"}, status_code=403)
         if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-tunevault") != "1":
             return JSONResponse({"detail": "missing X-Tunevault header"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if not request.url.path.startswith("/api/"):
+            # Revalidate the page and scripts so an upgrade shows up without a hard refresh.
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
 
     # ---------------------------------------------------------------- status
     @app.get("/api/status")
@@ -327,6 +360,44 @@ def create_app(settings: Settings, config_path: Path, allowed_hosts: set[str] | 
             raise HTTPException(400, str(exc)) from exc
         except Exception as exc:
             raise HTTPException(502, str(exc).strip().splitlines()[-1][:300]) from exc
+
+    # -------------------------------------------------------------- naming
+    @app.get("/api/naming")
+    def naming(template: str = ""):
+        from tunevault.download import PRESETS, check_template, render_name
+        from tunevault.models import Origin, Track
+
+        examples = [
+            Track("Seven Nation Army", ["The White Stripes"], Origin.LOCAL, "1", album="Elephant",
+                  album_artist="The White Stripes", track_number=1, year="2003", genre="Rock"),
+            Track("Taratata", ["Anyma", "Grimes"], Origin.LOCAL, "2", year="2025"),
+        ]
+        out = {"presets": PRESETS, "examples": [], "error": None}
+        if template:
+            try:
+                check_template(template)
+                ext = state.settings.format
+                out["examples"] = [f"{render_name(template, t, 'Road Trip')}.{ext}" for t in examples]
+            except ValueError as exc:
+                out["error"] = str(exc)
+        return out
+
+    # ------------------------------------------------------------ organize
+    @app.post("/api/organize")
+    async def start_organize(request: Request):
+        body = await request.json()
+        folder = Path(str(body.get("folder") or state.settings.output_dir)).expanduser()
+        if not folder.is_dir():
+            raise HTTPException(400, f"{folder} is not a folder")
+        overrides = {"naming": body.get("naming") or None, "musicbrainz": bool(body.get("musicbrainz")),
+                     "save_cover": bool(body.get("save_cover"))}
+        try:
+            apply_overrides(state.settings, overrides)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        job = state.runner.submit([str(folder.resolve())], not body.get("apply"), overrides,
+                                  kind="organize", params={"covers": bool(body.get("covers"))})
+        return job.summary()
 
     # ---------------------------------------------------------------- jobs
     @app.post("/api/jobs")

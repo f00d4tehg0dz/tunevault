@@ -10,6 +10,11 @@ YouTube are swapped for the clean album audio when there is one. Files are
 tagged with title, artists, album, track number, year and cover art, and each
 playlist gets an `.m3u8` file you can open in any player.
 
+Optionally it can look every song up on MusicBrainz for proper tags (album
+artist, original year, track numbers, genre) and album covers, name files with
+folder layouts like `Artist/Album (Year)/01 - Title`, and clean up a music
+folder you already have.
+
 **New here? Follow the [setup guide](docs/setup.md).**
 
 ## Install
@@ -43,6 +48,12 @@ tunevault get spotify:liked spotify:playlists ytm:liked ytm:playlists yt:playlis
 # Everything listed under `sync` in your config
 tunevault sync
 
+# Album folders with MusicBrainz tags and a cover.jpg in each folder
+tunevault get spotify:liked --naming plex --musicbrainz --save-cover
+
+# Rename and retag music you already have (shows the plan; add --apply to do it)
+tunevault organize "D:\Music" --naming artist-album --musicbrainz --covers
+
 # The web dashboard
 tunevault web
 ```
@@ -61,6 +72,7 @@ everything the CLI does:
 - preview every track first, or do a dry run
 - watch downloads live and cancel them
 - browse and play what you've downloaded, and see what wasn't found
+- rename and retag an existing music folder, with a preview first
 - edit settings, upload your cookies and manage the sync list
 
 It only listens on your own computer unless you pass `--host`.
@@ -96,6 +108,41 @@ Export only those two sites, not your whole browser, and keep the file private.
 The [setup guide](docs/setup.md#cookies) has the steps. Google Takeout and the
 official Spotify API are covered there too.
 
+## Naming, tags and covers
+
+`filename` (or `--naming`) takes a preset or your own template. A `/` makes a
+folder.
+
+| Preset | Example |
+| --- | --- |
+| `flat` (default) | `The White Stripes - Seven Nation Army.mp3` |
+| `artist-album` | `The White Stripes/Elephant/01 Seven Nation Army.mp3` |
+| `artist-year-album` | `The White Stripes/2003 - Elephant/01 Seven Nation Army.mp3` |
+| `plex` | `The White Stripes/Elephant (2003)/01 - Seven Nation Army.mp3` |
+
+Fields for your own template: `{artist}` `{album_artist}` `{title}` `{album}`
+`{year}` `{track}` `{disc}` `{genre}` `{playlist}`. Parts with nothing in them
+are dropped, and a song with no album goes in a `Singles` folder.
+
+With `musicbrainz = true` (or `--musicbrainz`) each song is looked up on
+[MusicBrainz](https://musicbrainz.org/) and gets its album artist, original
+release year, track and disc numbers, genre and MusicBrainz IDs, plus the cover
+from the [Cover Art Archive](https://coverartarchive.org/). Songs from Spotify
+keep Spotify's titles and only have gaps filled; songs from YouTube take the
+MusicBrainz version. MusicBrainz allows about one lookup a second, so this makes
+big first syncs slower.
+
+Covers are embedded by default (`embed_cover`). `save_cover = true` (or
+`--save-cover`) also writes `cover.jpg` into each album folder, or `Song.jpg`
+next to the song in a flat folder.
+
+`tunevault organize [folder]` applies all of this to files already on disk,
+including music tunevault didn't download. It reads each file's tags (or the
+`Artist - Title` file name), optionally fixes them from MusicBrainz, and moves
+the file to where your naming says. It only prints the plan unless you add
+`--apply`, it never overwrites a file, and playlists in `Playlists/` are updated
+to follow the moves. The dashboard has the same thing under Organize.
+
 ## Configuration
 
 `tunevault init` writes a commented `tunevault.toml`. tunevault reads
@@ -104,10 +151,13 @@ official Spotify API are covered there too.
 
 ```toml
 output_dir = "~/Music/tunevault"
-filename = "{artist} - {title}"   # also {album} {track_number} {playlist} {year}
+filename = "plex"                 # or flat, artist-album, artist-year-album, or a template
 format = "mp3"                    # mp3, m4a, opus or flac
 bitrate = "192k"
 threads = 4
+musicbrainz = true                # clean tags and covers from MusicBrainz
+embed_cover = true
+save_cover = false                # also write cover.jpg into album folders
 cookies_file = "~/tunevault-cookies.txt"
 
 sync = ["spotify:liked", "spotify:playlists", "ytm:liked", "ytm:playlists", "yt:playlists"]

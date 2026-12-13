@@ -8,8 +8,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tunevault import musicbrainz
 from tunevault.config import Settings
-from tunevault.download import Downloader, base_ydl_params, sanitize
+from tunevault.download import Covers, Downloader, base_ydl_params, sanitize
 from tunevault.library import Library, write_m3u
 from tunevault.matching import Matcher
 from tunevault.models import Collection, Origin, Track
@@ -65,7 +66,8 @@ class Engine:
         self.youtube = YouTubeSource(base_ydl_params(settings), self.ytmusic, settings.threads)
         self._spotify: SpotifySource | None = None
         self.matcher = Matcher(self.ytmusic)
-        self.downloader = Downloader(settings)
+        self.mb = musicbrainz.MusicBrainz() if settings.musicbrainz else None
+        self.downloader = Downloader(settings, Covers(self.mb))
         self.library = Library(settings.output_dir, settings.archive_path)
 
     @property
@@ -122,12 +124,26 @@ class Engine:
                 return Outcome(track, "no-match", detail="nothing on YouTube Music scored high enough")
         if dry_run:
             return Outcome(track, "planned", detail=track.video_id or "")
+        if self.mb:
+            self._musicbrainz(track)
+        target = self.downloader.target_for(track, dest, playlist)
+        if target.exists():
+            self.library.record(track, target)
+            return Outcome(track, "exists", target)
         try:
             path = self.downloader.fetch(track, dest, playlist)
         except Exception as exc:  # one bad video must not stop the run
             return Outcome(track, "failed", detail=_short(exc))
         self.library.record(track, path)
         return Outcome(track, "downloaded", path)
+
+    def _musicbrainz(self, track: Track) -> None:
+        try:
+            match = self.mb.lookup(track)
+        except Exception:  # MusicBrainz being down should never stop a download
+            return
+        if match:
+            musicbrainz.apply(track, match, override=musicbrainz.should_override(track))
 
     # --------------------------------------------------------------------- run
     def run(self, targets: list[str], dry_run: bool = False,

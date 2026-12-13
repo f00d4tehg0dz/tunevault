@@ -13,6 +13,7 @@ class Origin(StrEnum):
     YOUTUBE = "youtube"
     YTMUSIC = "ytmusic"
     TAKEOUT = "takeout"
+    LOCAL = "local"  # a file already on disk (the organize command)
 
 
 @dataclass
@@ -37,6 +38,15 @@ class Track:
     cover_url: str | None = None
     explicit: bool = False
     video_id: str | None = None
+    album_artist: str | None = None
+    track_total: int | None = None
+    disc_total: int | None = None
+    genre: str | None = None
+    # MusicBrainz IDs, filled when the MusicBrainz lookup is on.
+    mb_recording_id: str | None = None
+    mb_release_id: str | None = None
+    mb_release_group_id: str | None = None
+    mb_artist_ids: list[str] = field(default_factory=list)
     # True when video_id points at an arbitrary upload (watch history, YouTube
     # playlists) rather than a YouTube Music song; the matcher may swap it for
     # a cleaner YouTube Music audio track.

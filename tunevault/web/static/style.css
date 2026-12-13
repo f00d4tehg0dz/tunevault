@@ -174,3 +174,14 @@ table.tracks { width: 100%; border-collapse: collapse; font-size: 13px; }
 .st-no-match .icon { color: var(--warn); }
 .st-failed .icon, .log .err { color: var(--bad); }
 #player { width: 100%; margin: 10px 0; }
+
+/* naming examples and organize */
+.example { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); margin: -4px 0 12px; white-space: pre-wrap; word-break: break-all; }
+.example.error { color: var(--bad, #e5484d); font-family: inherit; }
+table.fields { font-size: 13px; border-collapse: collapse; margin-bottom: 10px; }
+table.fields td { padding: 4px 10px 4px 0; vertical-align: top; }
+.log .line .arrow { color: var(--muted); }
+.log .line .mb { color: var(--muted); font-size: 12px; }
+#job-detail { min-width: 0; }
+#job-detail .hint, .log .line span { overflow-wrap: anywhere; }
+.log .line .icon, .log .line .arrow, .log .line .mb { flex: none; overflow-wrap: normal; }

@@ -135,6 +135,7 @@ This opens <http://127.0.0.1:8800> in your browser. From there you can:
   preview of every track first
 - watch jobs run live and cancel them
 - browse and play what you've downloaded, and see what failed
+- rename and retag a music folder under Organize (preview first, then apply)
 - change every setting, upload your cookies and edit the saved sync list
 
 The dashboard only listens on your own computer. To open it from your phone on
@@ -142,7 +143,32 @@ the same network, run `tunevault web --host 0.0.0.0 --allow-host 192.168.1.20`
 using your PC's LAN address. There's no login, so only do that on a network
 you trust.
 
-## 7. Full watch history from Google Takeout
+## 7. Tidy names, tags and covers
+
+By default files land in one folder as `Artist - Title.mp3`. To get album
+folders, proper tags from MusicBrainz and a `cover.jpg` in each folder, add this
+to your `tunevault.toml` (or tick the same options in the dashboard Settings):
+
+```toml
+filename = "plex"     # Artist/Album (Year)/01 - Title
+musicbrainz = true
+save_cover = true
+```
+
+The other presets are `flat`, `artist-album` and `artist-year-album`. The README
+lists the fields for writing your own.
+
+To tidy music you already have, preview first:
+
+```powershell
+tunevault organize "D:\Music" --naming plex --musicbrainz --covers
+```
+
+Check the list it prints, then run the same command with `--apply`. Files are
+only moved, never overwritten, and a file whose new name is taken is left
+where it is.
+
+## 8. Full watch history from Google Takeout
 
 The live history feeds only go back a limited way. For everything:
 
@@ -160,7 +186,7 @@ The live history feeds only go back a limited way. For everything:
 `--history-limit 0` means no limit. Songs played in YouTube Music are kept as
 they are; plain YouTube entries go through the same music filter as above.
 
-## 8. Optional: official Spotify API
+## 9. Optional: official Spotify API
 
 The Spotify cookie is enough for everything. If you'd rather use Spotify's own
 API for your library (it needs Premium):
@@ -181,7 +207,7 @@ Since February 2026, Spotify only lets these apps read the tracks of playlists
 you own. tunevault reads playlists you follow through the web player instead,
 so you don't lose anything.
 
-## 9. Keep it in sync automatically
+## 10. Keep it in sync automatically
 
 Create a config with the things you want backed up:
 

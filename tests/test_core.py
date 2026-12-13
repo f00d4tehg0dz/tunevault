@@ -69,7 +69,7 @@ def test_sanitize_and_render():
     assert sanitize('AC/DC: "Back" <In> Black?') == "ACDC- 'Back' In Black"
     tr = Track("Title", ["A", "B"], Origin.SPOTIFY, "id", album="Al", track_number=3)
     assert render_name("{artist} - {title}", tr) == "A, B - Title"
-    assert render_name("{album}/{track_number} {title}", tr) == "Al03 Title"
+    assert render_name("{album}/{track_number} {title}", tr) == "Al/03 Title"
 
 
 def test_library_recognises_existing_files(tmp_path: Path):

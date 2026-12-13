@@ -54,6 +54,14 @@ def _settings(args) -> tuple[Settings, Path | None]:
         settings.prefer_ytmusic_audio = False
     if getattr(args, "playlist_folders", False):
         settings.playlist_folders = True
+    if getattr(args, "naming", None):
+        settings.filename = args.naming
+    if getattr(args, "musicbrainz", None) is not None:
+        settings.musicbrainz = args.musicbrainz
+    if getattr(args, "save_cover", False):
+        settings.save_cover = True
+    if getattr(args, "no_embed_cover", False):
+        settings.embed_cover = False
     cfg.validate(settings)
     return settings, path
 
@@ -74,6 +82,18 @@ def _add_common(p: argparse.ArgumentParser) -> None:
                         "the matching YouTube Music track")
     p.add_argument("--playlist-folders", action="store_true",
                    help="one sub-folder per playlist")
+    _add_tagging(p)
+
+
+def _add_tagging(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--naming", metavar="TEMPLATE",
+                   help="file naming: a preset (flat, artist-album, artist-year-album, plex) "
+                        "or a template like '{album_artist}/{album}/{track} {title}'")
+    p.add_argument("--musicbrainz", action=argparse.BooleanOptionalAction, default=None,
+                   help="look songs up on MusicBrainz for clean tags and covers")
+    p.add_argument("--save-cover", action="store_true",
+                   help="also save cover.jpg next to the music")
+    p.add_argument("--no-embed-cover", action="store_true", help="don't embed cover art in files")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -115,6 +135,16 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument("--allow-host", action="append", default=[], metavar="NAME",
                    help="extra hostname or IP the dashboard may be reached by, e.g. your LAN IP")
     w.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+
+    o = sub.add_parser(
+        "organize", help="rename, retag and add covers to music already on disk",
+        description="Rename files to your naming template, optionally fixing tags and covers "
+                    "from MusicBrainz. Shows the plan only, unless you pass --apply.")
+    o.add_argument("folder", nargs="?", type=Path, help="music folder (default: output_dir)")
+    o.add_argument("--apply", action="store_true", help="actually rename and retag")
+    o.add_argument("--covers", action="store_true",
+                   help="embed cover art from MusicBrainz into files that match")
+    _add_tagging(o)
 
     i = sub.add_parser("init", help="write an example config file")
     i.add_argument("path", nargs="?", type=Path, default=Path("tunevault.toml"))
@@ -295,6 +325,40 @@ def cmd_web(args) -> int:
     return 0
 
 
+def cmd_organize(args) -> int:
+    from tunevault.organize import organize
+
+    settings, _ = _settings(args)
+    root = (args.folder or settings.output_dir).expanduser().resolve()
+    verb = "Organizing" if args.apply else "Planning (nothing changes without --apply) for"
+    extra = ", MusicBrainz lookups take about a second per song" if settings.musicbrainz else ""
+    console.print(f"{verb} {root}{extra}")
+    marks = {"move": "[cyan]>[/]", "ok": "[green]=[/]", "conflict": "[yellow]![/]", "error": "[red]x[/]"}
+    counts: dict[str, int] = {}
+
+    def on_item(item):
+        counts[item.status] = counts.get(item.status, 0) + 1
+        if item.status == "ok" and not item.matched:
+            return
+        mb = " [dim](MusicBrainz)[/]" if item.matched else ""
+        line = f"{marks[item.status]} {item.src.relative_to(root).as_posix()}"
+        if item.status != "ok":
+            line += f"\n    -> {item.dest.relative_to(root).as_posix()}"
+        if item.note:
+            line += f" [dim]{item.note}[/]"
+        console.print(line + mb, markup=True)
+
+    items = organize(settings, root, use_musicbrainz=settings.musicbrainz, covers=args.covers,
+                     apply=args.apply, on_item=on_item)
+    matched = sum(1 for i in items if i.matched)
+    moved = counts.get("move", 0)
+    console.print(f"\n{len(items)} files: {moved} {'moved' if args.apply else 'to move'}, "
+                  f"{counts.get('ok', 0)} already named right, {counts.get('conflict', 0)} name clashes, "
+                  f"{counts.get('error', 0)} errors" + (f", {matched} matched on MusicBrainz" if
+                                                        settings.musicbrainz else ""))
+    return 0
+
+
 def cmd_init(args) -> int:
     if args.path.exists():
         console.print(f"{args.path} already exists; not overwriting.")
@@ -309,12 +373,13 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     handlers = {"get": cmd_get, "list": cmd_list, "sync": cmd_sync, "auth": cmd_auth,
-                "doctor": cmd_doctor, "init": cmd_init, "web": cmd_web}
+                "doctor": cmd_doctor, "init": cmd_init, "web": cmd_web,
+                "organize": cmd_organize}
     try:
         return handlers[args.command](args)
     except KeyboardInterrupt:
         console.print("\nStopped.")
         return 130
-    except (ValueError, PermissionError) as exc:
+    except (ValueError, PermissionError, FileNotFoundError) as exc:
         console.print(f"[red]{exc}[/]")
         return 2

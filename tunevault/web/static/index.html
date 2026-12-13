@@ -14,6 +14,7 @@
     <button role="tab" data-tab="download" class="active">Download</button>
     <button role="tab" data-tab="jobs">Jobs <span id="jobs-badge" class="badge" hidden></span></button>
     <button role="tab" data-tab="library">Library</button>
+    <button role="tab" data-tab="organize">Organize</button>
     <button role="tab" data-tab="settings">Settings</button>
   </nav>
   <div id="status-chips" class="chips"></div>
@@ -75,7 +76,12 @@
         <label class="field"><span>History entries to read</span>
           <input id="opt-history" type="number" min="0" placeholder="Default">
         </label>
+        <label class="field"><span>File naming</span>
+          <select id="opt-naming" class="naming-select" data-default="Default"></select>
+        </label>
         <div class="field checks">
+          <label><input id="opt-musicbrainz" type="checkbox"> Clean tags from MusicBrainz</label>
+          <label><input id="opt-savecover" type="checkbox"> Save cover.jpg too</label>
           <label><input id="opt-folders" type="checkbox"> Folder per playlist</label>
           <label><input id="opt-allvideos" type="checkbox"> Keep non-music videos from history</label>
           <label><input id="opt-videoaudio" type="checkbox"> Use the video's own audio</label>
@@ -131,14 +137,57 @@
     </div>
   </section>
 
+  <!-- Organize ------------------------------------------------------------>
+  <section id="tab-organize" class="tab">
+    <div class="grid two">
+      <div class="card">
+        <h2>Organize a music folder</h2>
+        <p class="hint">Renames files to a naming layout and can fix their tags and cover art from MusicBrainz.
+          Works on any folder, including music tunevault didn't download. Playlists in the folder follow the moves.</p>
+        <label class="field"><span>Folder</span><input id="org-folder" type="text" placeholder="Your music folder"></label>
+        <label class="field"><span>Naming</span>
+          <select id="org-naming" class="naming-select" data-default="Same as Settings"></select></label>
+        <label class="field" id="org-custom-wrap" hidden><span>Template</span>
+          <input id="org-custom" type="text" placeholder="{album_artist}/{album}/{track} {title}"></label>
+        <div id="org-example" class="example"></div>
+        <label class="check"><input id="org-musicbrainz" type="checkbox"> Look up tags on MusicBrainz (about a second per song)</label>
+        <label class="check"><input id="org-covers" type="checkbox"> Add cover art from MusicBrainz</label>
+        <label class="check"><input id="org-savecover" type="checkbox"> Also save cover.jpg in each album folder</label>
+        <div class="actions">
+          <button id="btn-org-preview" class="secondary">Preview changes</button>
+          <button id="btn-org-apply" class="primary">Rename and retag</button>
+        </div>
+        <div id="org-msg" class="msg" hidden></div>
+      </div>
+      <div class="card">
+        <h2>Naming fields</h2>
+        <table class="fields">
+          <tr><td><code>{artist}</code></td><td>All artists, comma separated</td></tr>
+          <tr><td><code>{album_artist}</code></td><td>Main artist of the album (first artist for singles)</td></tr>
+          <tr><td><code>{title}</code></td><td>Song title</td></tr>
+          <tr><td><code>{album}</code></td><td>Album, or "Singles" in a folder name when there is none</td></tr>
+          <tr><td><code>{year}</code></td><td>Release year</td></tr>
+          <tr><td><code>{track}</code> <code>{disc}</code></td><td>Track number (two digits) and disc number</td></tr>
+          <tr><td><code>{genre}</code></td><td>Genre, when known</td></tr>
+          <tr><td><code>{playlist}</code></td><td>Playlist the song came from (downloads only)</td></tr>
+        </table>
+        <p class="hint">A <code>/</code> makes a folder. Empty parts are dropped, so a song with no year
+          doesn't get an empty <code>()</code>.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- Settings ------------------------------------------------------------>
   <section id="tab-settings" class="tab">
     <form id="settings-form" class="grid two">
       <div class="card">
         <h2>Files</h2>
         <label class="field"><span>Save music to</span><input name="output_dir" type="text" required></label>
-        <label class="field"><span>File name</span><input name="filename" type="text" required>
-          <small>Fields: {artist} {title} {album} {track_number} {playlist} {year}</small></label>
+        <label class="field"><span>File naming</span>
+          <input name="filename" id="set-filename" type="text" list="naming-presets" required>
+          <small>A preset (flat, artist-album, artist-year-album, plex) or your own template. See the Organize tab for fields.</small></label>
+        <datalist id="naming-presets"></datalist>
+        <div id="set-example" class="example"></div>
         <div class="grid two">
           <label class="field"><span>Format</span>
             <select name="format"><option>mp3</option><option>m4a</option><option>opus</option><option>flac</option></select></label>
@@ -150,6 +199,11 @@
         <label class="check"><input name="write_m3u" type="checkbox"> Write an .m3u8 file for each playlist</label>
         <label class="check"><input name="history_music_only" type="checkbox"> Only keep music from YouTube watch history</label>
         <label class="check"><input name="prefer_ytmusic_audio" type="checkbox"> Swap YouTube music videos for the YouTube Music audio track</label>
+
+        <h3>Tags and cover art</h3>
+        <label class="check"><input name="musicbrainz" type="checkbox"> Look up clean tags on MusicBrainz (album artist, year, track numbers, genre)</label>
+        <label class="check"><input name="embed_cover" type="checkbox"> Embed cover art in each file</label>
+        <label class="check"><input name="save_cover" type="checkbox"> Also save cover.jpg next to the music</label>
       </div>
 
       <div class="card">
